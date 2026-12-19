@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f766e">
+  <title>Remises et ristournes – Prototype V1</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="entete">
+    <div class="marque">Remises &amp; ristournes <span>prototype V1</span></div>
+    <div id="barre-user"></div>
+    <div id="barre-sync" class="sync"></div>
+  </header>
+  <nav class="menu">
+    <a href="#tableau" data-route="tableau">Tableau de bord</a>
+    <a href="#labs" data-route="labs">Laboratoires</a>
+    <a href="#achats" data-route="achats">Achats</a>
+    <a href="#recus" data-route="recus">Remises reçues</a>
+    <a href="#exports" data-route="exports">Exports &amp; sauvegarde</a>
+    <a href="#utilisateurs" data-route="utilisateurs">Utilisateurs</a>
+  </nav>
+  <main id="app"></main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
