@@ -665,6 +665,67 @@ async function importerContact() {
   }
 }
 
+// ---------- Données d'exemple (pour tester) ----------
+// Remplit l'application avec 3 laboratoires (les plus fournis de la nomenclature), des conditions,
+// des achats, des délégués et des opérations. Tout est supprimable élément par élément.
+function chargerExemples() {
+  if (state.delegues.some((d) => d.nom.startsWith("Exemple"))) {
+    return alerte("Les exemples sont déjà chargés. Supprimez-les dans « Annuaire délégués » et « Opérations » pour les recharger.");
+  }
+  const annee = new Date().getFullYear();
+  const comptes = {};
+  for (const p of NOM.produits) if (p.laboratoire) comptes[p.laboratoire] = (comptes[p.laboratoire] || 0) + 1;
+  const top = Object.entries(comptes).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([n]) => n);
+  if (top.length < 3) return alerte("Nomenclature indisponible : impossible de charger les exemples.");
+
+  const grilles = [
+    { remisePct: 10, bonusAchat: 10, bonusOffert: 1, seuil: 100000, ristournePct: 2, periodicite: 12 },
+    { remisePct: 8, bonusAchat: 12, bonusOffert: 2, seuil: 200000, ristournePct: 3, periodicite: 6 },
+    { remisePct: 5, bonusAchat: 0, bonusOffert: 0, seuil: 50000, ristournePct: 1.5, periodicite: 3 },
+  ];
+  const labIds = top.map((nom, i) => {
+    const grille = [{ effet: `${annee}-01-01`, ...grilles[i] }];
+    const existant = state.labs.find((l) => memeNom(l.nom, nom));
+    if (existant) {
+      modifier("labs", existant.id, { grille, notes: "Exemple" });
+      return existant.id;
+    }
+    return enregistrer("labs", { nom, notes: "Exemple", delaiPaiement: 30, grille }).id;
+  });
+
+  // Achats : 3 médicaments par laboratoire, à deux dates de l'année.
+  labIds.forEach((labId) => {
+    produitsPourLabo(labId).slice(0, 3).forEach((p, k) => {
+      enregistrer("achats", {
+        date: k % 2 ? `${annee}-05-20` : `${annee}-02-10`,
+        labId,
+        produit: p.libelle,
+        codeProduit: p.code,
+        dci: p.dci,
+        quantite: 60 + k * 40,
+        prixHT: 800 + k * 450,
+        facture: `EX-${annee}-${k + 1}`,
+      });
+    });
+  });
+
+  // Remise reçue sur le premier laboratoire.
+  enregistrer("recus", { date: `${annee}-07-15`, labId: labIds[0], type: "virement", montant: 20000, reference: "EX-VIR-1" });
+
+  // Délégués.
+  const d1 = enregistrer("delegues", { nom: "Exemple — Karim B.", telephone: "0550 00 00 00", labId: labIds[0], notes: "Exemple" });
+  const d2 = enregistrer("delegues", { nom: "Exemple — Samira T.", telephone: "0661 11 22 33", labId: labIds[1], notes: "Exemple" });
+
+  const base = { delegueLibre: "", montantCommande: 0, objectif: 0, periodicite: null, typeRemise: "remise_facture", detailsRemise: "", notes: "Exemple" };
+  // Offre en attente : orange (non reçue), facture envoyée.
+  enregistrer("operations", { ...base, type: "offre", labId: labIds[0], date: `${annee}-${String(12).padStart(2, "0")}-01`, montantCommande: 500000, montantRemise: 40000, situation: "honoree", factureEnvoyee: true, facture: null, delegueId: d1.id, datePrevue: `${annee}-12-31`, recue: false, montantRecu: 0 });
+  // Offre sans facture : rouge.
+  enregistrer("operations", { ...base, type: "offre", labId: labIds[1], date: `${annee}-11-15`, montantCommande: 300000, montantRemise: 24000, situation: "honoree", factureEnvoyee: false, facture: null, delegueId: d2.id, datePrevue: `${annee}-12-20`, recue: false, montantRecu: 0 });
+  // Convention reçue en partie : écart.
+  enregistrer("operations", { ...base, type: "convention", labId: labIds[2], date: `${annee}-01-01`, periodicite: 12, montantCommande: 400000, objectif: 400000, montantRemise: 6000, situation: "non_honoree", factureEnvoyee: true, facture: null, delegueId: "", delegueLibre: "Exemple — hors annuaire", datePrevue: `${annee}-03-31`, recue: true, montantRecu: 4500 });
+  alerte("Exemples chargés : 3 laboratoires, achats, délégués et opérations.");
+}
+
 // ---------- Accueil ----------
 function vueAccueil() {
   const ops = state.operations;
@@ -674,6 +735,7 @@ function vueAccueil() {
   const recentes = [...ops].sort((a, b) => (a.cree < b.cree ? 1 : -1)).slice(0, 5);
   return `
     <h1>Accueil</h1>
+    ${can("labs") && NOM.chargee ? `<p><button data-action="exemples">Remplir avec des exemples</button> <span class="muted">Données de test, supprimables.</span></p>` : ""}
     <div class="cartes">
       <div class="carte"><span>Opérations</span><strong>${ops.length}</strong></div>
       <div class="carte"><span>Remises attendues (orange)</span><strong>${orange.length} · ${fmt(attendu)}</strong></div>
@@ -902,6 +964,11 @@ document.addEventListener("click", (e) => {
     render();
   }
   if (action === "importer-contact") importerContact();
+  if (action === "exemples") {
+    if (!can("labs")) return alerte("Réservé au titulaire.");
+    chargerExemples();
+    render();
+  }
   if (action === "facture-envoyee") {
     if (!can("saisie")) return alerte("Votre rôle ne permet pas la modification.");
     modifier("operations", b.dataset.id, { factureEnvoyee: true });
