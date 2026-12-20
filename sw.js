@@ -1,5 +1,6 @@
-// Service worker : met en cache l'application pour qu'elle s'ouvre hors connexion.
-const CACHE = "remises-v2-proto";
+// Service worker : l'application s'ouvre hors connexion, et reçoit les mises à jour dès qu'elle est en ligne.
+// Stratégie « réseau d'abord » : la version en ligne est utilisée ; le cache sert seulement hors connexion.
+const CACHE = "remises-v3-proto";
 const FICHIERS = ["./", "index.html", "css/styles.css", "js/app.js", "js/calc.js", "data/nomenclature.json", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -15,6 +16,12 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
   e.respondWith(
-    caches.match(e.request).then((r) => r || fetch(e.request).catch(() => caches.match("index.html")))
+    fetch(e.request)
+      .then((rep) => {
+        const copie = rep.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, copie));
+        return rep;
+      })
+      .catch(() => caches.match(e.request).then((r) => r || caches.match("index.html")))
   );
 });
