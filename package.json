@@ -5,7 +5,7 @@
   "description": "Prototype V1 - gestion des remises, bonus et ristournes des pharmacies",
   "type": "module",
   "scripts": {
-    "test": "node --test test/calc.test.mjs test/nomenclature.test.mjs",
+    "test": "node --test test/calc.test.mjs test/nomenclature.test.mjs test/operations.test.mjs",
     "start": "python3 -m http.server 8080"
   }
 }

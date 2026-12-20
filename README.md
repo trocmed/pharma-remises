@@ -11,6 +11,14 @@ python3 -m http.server 8090 --bind 127.0.0.1
 
 Puis ouvrir http://127.0.0.1:8090/index.html
 
+## Opérations, instance et annuaire des délégués
+
+- **Ajouter une opération** : offre (commande, remise, situation, facture, délégué, date prévue, reçue) ou convention (même champs, plus une périodicité de 1 à 12 mois et un objectif de commande). L'avancement d'une convention est calculé à partir des achats du laboratoire sur la période.
+- **Historique et analyse** : filtres par laboratoire, délégué et période ; montant attendu, reçu et écart.
+- **Instance** : orange = remise attendue non reçue ; rouge = facture non envoyée.
+- **Annuaire délégués** : nom, téléphone, laboratoire. Import depuis les contacts sur Android (Chrome) uniquement.
+- La facture jointe est stockée dans le navigateur, limitée à 1 Mo par fichier.
+
 ## Nomenclature nationale
 
 `data/nomenclature.json` contient les 5 425 médicaments de la nomenclature officielle au 31 août 2026 (feuille « Nomenclature Aout 2026 ») et les 537 laboratoires détenteurs. Les feuilles « Non Renouvelés » et « Retraits » ne sont pas incluses (produits non commercialisés).

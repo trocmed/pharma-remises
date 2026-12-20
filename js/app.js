@@ -5,6 +5,11 @@ import {
   TYPES_REMISE_RECUE,
   STATUTS,
   round2,
+  alertesOperation,
+  realisationConvention,
+  ecartOperation,
+  PERIODICITES_CONVENTION,
+  TYPES_REMISE,
 } from "./calc.js";
 
 // ---------- Constantes et permissions (cahier, section 3) ----------
@@ -80,12 +85,17 @@ function etatInitial() {
 }
 
 function charger() {
+  let d;
   try {
     const brut = localStorage.getItem(KEY);
-    return brut ? JSON.parse(brut) : etatInitial();
+    d = brut ? JSON.parse(brut) : etatInitial();
   } catch {
-    return etatInitial();
+    d = etatInitial();
   }
+  // Compatibilité avec les données créées avant les opérations et l'annuaire.
+  d.operations ||= [];
+  d.delegues ||= [];
+  return d;
 }
 
 let state = charger();
@@ -129,6 +139,8 @@ function resume(entite, r) {
   if (entite === "achats") return `${r.date} · ${labNom(r.labId)} · ${r.produit} × ${r.quantite} à ${r.prixHT}`;
   if (entite === "recus") return `${r.date} · ${labNom(r.labId)} · ${TYPES_REMISE_RECUE[r.type]} · ${r.montant}`;
   if (entite === "labs") return r.nom;
+  if (entite === "operations") return `${r.type} · ${labNom(r.labId)} · ${fmt(r.montantRemise)}`;
+  if (entite === "delegues") return `${r.nom} ${r.telephone || ""}`.trim();
   return JSON.stringify(r).slice(0, 200);
 }
 
@@ -394,6 +406,282 @@ function refus() {
   return `<h1>Accès refusé</h1><p>Votre rôle (${ROLES[utilisateurActif().role]}) ne permet pas cette section.</p>`;
 }
 
+// ---------- Opérations : offres et conventions ----------
+let typeOperation = "offre"; // type choisi dans le formulaire « Ajouter une opération »
+let filtreHist = { labId: "", delegueId: "", from: "", to: "" };
+const LIMITE_FACTURE = 1_000_000; // octets : le stockage du navigateur est limité
+
+const nomDelegue = (op) =>
+  op.delegueId ? state.delegues.find((d) => d.id === op.delegueId)?.nom ?? "" : op.delegueLibre || "—";
+const nomOperation = (op) => (op.type === "convention" ? "Convention" : "Offre");
+const libelleSituation = (s) => (s === "honoree" ? "Honorée" : "Non honorée");
+
+function optionsDelegues(sel = "") {
+  return state.delegues
+    .map((d) => `<option value="${d.id}" ${d.id === sel ? "selected" : ""}>${esc(d.nom)}</option>`)
+    .join("");
+}
+
+function lireFichier(fichier) {
+  return new Promise((ok, ko) => {
+    const r = new FileReader();
+    r.onload = () => ok(r.result);
+    r.onerror = ko;
+    r.readAsDataURL(fichier);
+  });
+}
+
+function modifier(entite, id, changements) {
+  const rec = state[entite].find((r) => r.id === id);
+  if (!rec) return;
+  Object.assign(rec, changements, { modifie: new Date().toISOString() });
+  state.file.push({ entite, op: "modification", id, at: rec.modifie });
+  journal("modification", entite, id, resume(entite, rec));
+  sauver();
+}
+
+function vueOperations() {
+  if (!can("saisie")) return `<h1>Ajouter une opération</h1><p class="muted">Votre rôle ne permet pas la saisie.</p>`;
+  const conv = typeOperation === "convention";
+  if (!state.labs.length) {
+    return `<h1>Ajouter une opération</h1><p class="muted">Créez d'abord au moins un laboratoire dans « Laboratoires ».</p>`;
+  }
+  return `
+    <h1>Ajouter une opération</h1>
+    <section class="bloc">
+      <label>Type d'opération
+        <select data-role="type-op">
+          <option value="offre" ${conv ? "" : "selected"}>Offre</option>
+          <option value="convention" ${conv ? "selected" : ""}>Convention</option>
+        </select>
+      </label>
+      <form data-form="operation" class="grille" style="margin-top:12px">
+        <input type="hidden" name="type" value="${conv ? "convention" : "offre"}">
+        <label>Laboratoire <select name="labId" required>${optionsLabs()}</select></label>
+        <label>${conv ? "Date de début de la convention" : "Date de l'offre"} <input type="date" name="date" required value="${today()}"></label>
+        ${
+          conv
+            ? `<label>Période de calcul <select name="periodicite">${Object.entries(PERIODICITES_CONVENTION)
+                .map(([n, l]) => `<option value="${n}" ${n === "12" ? "selected" : ""}>${l}</option>`)
+                .join("")}</select></label>`
+            : ""
+        }
+        <label>${conv ? "Objectif de commande (DA)" : "Montant de la commande (DA)"} <input name="montantCommande" inputmode="decimal"></label>
+        <label>Type de remise <select name="typeRemise">${Object.entries(TYPES_REMISE)
+          .map(([k, l]) => `<option value="${k}">${l}</option>`)
+          .join("")}</select></label>
+        <label>Montant de la remise (DA) <input name="montantRemise" inputmode="decimal"></label>
+        <label class="large">Détails de la remise <input name="detailsRemise"></label>
+        <label>Situation de la commande <select name="situation">
+          <option value="honoree">Honorée</option><option value="non_honoree">Non honorée</option></select></label>
+        <label class="case"><span><input type="checkbox" name="factureEnvoyee"> Facture envoyée</span></label>
+        <label>Facture (PDF ou image, 1 Mo max) <input type="file" accept=".pdf,.jpg,.jpeg,.png" data-role="facture"></label>
+        <label>Délégué <select name="delegueId"><option value="">— Saisir le nom ci-contre —</option>${optionsDelegues()}</select></label>
+        <label>Nom du délégué (si absent de l'annuaire) <input name="delegueLibre"></label>
+        <label>Date prévue de la remise <input type="date" name="datePrevue"></label>
+        <label class="case"><span><input type="checkbox" name="recue"> Remise reçue</span></label>
+        <label>Montant reçu (DA) <input name="montantRecu" inputmode="decimal"></label>
+        <label class="large">Notes <textarea name="notes" rows="2"></textarea></label>
+        <button type="submit">Enregistrer l'opération</button>
+      </form>
+    </section>
+    <p class="muted">Pour une convention, l'avancement est calculé à partir des achats du laboratoire sur la période choisie (voir « Historique et analyse »).</p>`;
+}
+
+function operationsFiltrees() {
+  return state.operations
+    .filter((op) => !filtreHist.labId || op.labId === filtreHist.labId)
+    .filter((op) => {
+      if (!filtreHist.delegueId) return true;
+      if (filtreHist.delegueId === "libre") return !op.delegueId;
+      return op.delegueId === filtreHist.delegueId;
+    })
+    .filter((op) => (!filtreHist.from || op.date >= filtreHist.from) && (!filtreHist.to || op.date <= filtreHist.to))
+    .sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+
+function vueHistorique() {
+  const ops = operationsFiltrees();
+  let attendu = 0, recu = 0, ecart = 0;
+  const lignes = ops
+    .map((op) => {
+      const av = Number(op.montantRemise || 0);
+      const re = Number(op.montantRecu || 0);
+      attendu += av; recu += re; ecart += ecartOperation(op);
+      const avancement =
+        op.type === "convention"
+          ? (() => {
+              const r = realisationConvention(op, state.achats);
+              return `${fmt(r.realise)} / ${fmt(r.objectif)} (${r.pourcentage} %)`;
+            })()
+          : "—";
+      return `<tr>
+        <td>${op.date}</td>
+        <td>${nomOperation(op)}${op.type === "convention" ? ` · ${PERIODICITES_CONVENTION[op.periodicite] || ""}` : ""}</td>
+        <td>${esc(labNom(op.labId))}</td>
+        <td>${esc(nomDelegue(op))}</td>
+        <td class="num">${fmt(av)}</td>
+        <td class="num">${fmt(re)}</td>
+        <td class="num ${ecartOperation(op) > 0 ? "neg" : ""}">${fmt(ecartOperation(op))}</td>
+        <td>${libelleSituation(op.situation)}</td>
+        <td>${op.factureEnvoyee ? `<span class="badge vert">Envoyée</span>` : `<span class="badge rouge">Non envoyée</span>`}${op.facture ? ` <a href="${op.facture.data}" download="${esc(op.facture.nom)}">📎</a>` : ""}</td>
+        <td>${op.recue ? `<span class="badge vert">Reçue</span>` : `<span class="badge orange">Attendue</span>`}</td>
+        <td>${avancement}</td>
+      </tr>`;
+    })
+    .join("");
+  const delegueSel = `<option value="">Tous</option><option value="libre" ${filtreHist.delegueId === "libre" ? "selected" : ""}>Nom saisi à la main</option>${state.delegues
+    .map((d) => `<option value="${d.id}" ${filtreHist.delegueId === d.id ? "selected" : ""}>${esc(d.nom)}</option>`)
+    .join("")}`;
+  return `
+    <h1>Historique et analyse</h1>
+    <form class="filtre" data-form="filtre-hist">
+      <label>Laboratoire <select name="labId"><option value="">Tous</option>${state.labs
+        .map((l) => `<option value="${l.id}" ${filtreHist.labId === l.id ? "selected" : ""}>${esc(l.nom)}</option>`)
+        .join("")}</select></label>
+      <label>Délégué <select name="delegueId">${delegueSel}</select></label>
+      <label>Du <input type="date" name="from" value="${filtreHist.from}"></label>
+      <label>Au <input type="date" name="to" value="${filtreHist.to}"></label>
+      <button type="submit">Filtrer</button>
+    </form>
+    <div class="cartes">
+      <div class="carte"><span>Remises attendues</span><strong>${fmt(attendu)}</strong></div>
+      <div class="carte"><span>Montant reçu</span><strong>${fmt(recu)}</strong></div>
+      <div class="carte ${ecart > 0 ? "alerte" : ""}"><span>Écart (attendu − reçu)</span><strong>${fmt(ecart)}</strong></div>
+      <div class="carte"><span>Opérations</span><strong>${ops.length}</strong></div>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Date</th><th>Type</th><th>Laboratoire</th><th>Délégué</th><th class="num">Remise attendue</th><th class="num">Reçu</th><th class="num">Écart</th>
+      <th>Situation</th><th>Facture</th><th>Remise</th><th>Avancement</th></tr></thead>
+      <tbody>${lignes || `<tr><td colspan="11" class="muted">Aucune opération pour ces filtres.</td></tr>`}</tbody>
+    </table></div>
+    <p class="muted">Pour le bilan calculé à partir des achats et des conditions, voir « Bilan des remises ».</p>`;
+}
+
+function vueInstance() {
+  const orange = state.operations.filter((op) => alertesOperation(op).orange)
+    .sort((a, b) => ((a.datePrevue || "9999") < (b.datePrevue || "9999") ? -1 : 1));
+  const rouge = state.operations.filter((op) => alertesOperation(op).rouge).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const peutSaisir = can("saisie");
+  const lignesOrange = orange
+    .map((op) => `<tr>
+      <td>${op.datePrevue || "<span class='muted'>non prévue</span>"}</td>
+      <td>${esc(labNom(op.labId))}</td>
+      <td>${nomOperation(op)}</td>
+      <td>${esc(nomDelegue(op))}</td>
+      <td class="num">${fmt(op.montantRemise)}</td>
+      <td>${peutSaisir ? `<form data-form="recue" data-id="${op.id}" class="inline">
+          <input name="montantRecu" inputmode="decimal" value="${Number(op.montantRemise || 0)}" aria-label="Montant reçu">
+          <button class="small" type="submit">Marquer reçue</button></form>` : ""}</td>
+    </tr>`)
+    .join("");
+  const lignesRouge = rouge
+    .map((op) => `<tr>
+      <td>${op.date}</td>
+      <td>${esc(labNom(op.labId))}</td>
+      <td>${nomOperation(op)}</td>
+      <td>${esc(nomDelegue(op))}</td>
+      <td class="num">${fmt(op.montantCommande || op.objectif)}</td>
+      <td>${peutSaisir ? `<button class="small" data-action="facture-envoyee" data-id="${op.id}">Facture envoyée</button>` : ""}</td>
+    </tr>`)
+    .join("");
+  return `
+    <h1>Instance</h1>
+    <section class="bloc">
+      <h2><span class="badge orange">Orange</span> Remises attendues, non encore reçues (${orange.length})</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Date prévue</th><th>Laboratoire</th><th>Type</th><th>Délégué</th><th class="num">Remise attendue</th><th>Montant reçu</th></tr></thead>
+        <tbody>${lignesOrange || `<tr><td colspan="6" class="muted">Aucune remise en attente.</td></tr>`}</tbody>
+      </table></div>
+    </section>
+    <section class="bloc">
+      <h2><span class="badge rouge">Rouge</span> Pharmacie n'a pas envoyé la facture (${rouge.length})</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Date</th><th>Laboratoire</th><th>Type</th><th>Délégué</th><th class="num">Montant commande</th><th></th></tr></thead>
+        <tbody>${lignesRouge || `<tr><td colspan="6" class="muted">Toutes les factures sont envoyées.</td></tr>`}</tbody>
+      </table></div>
+    </section>`;
+}
+
+// ---------- Annuaire des délégués ----------
+const contactsDisponibles = () => typeof navigator !== "undefined" && "contacts" in navigator && navigator.contacts?.select;
+
+function vueDelegues() {
+  if (!can("saisie")) return `<h1>Annuaire des délégués</h1><p class="muted">Votre rôle ne permet pas la modification.</p>`;
+  const lignes = state.delegues
+    .map((d) => `<tr>
+      <td><strong>${esc(d.nom)}</strong></td>
+      <td>${d.telephone ? `<a href="tel:${esc(d.telephone)}">${esc(d.telephone)}</a>` : "—"}</td>
+      <td>${esc(labNom(d.labId) === "(laboratoire supprimé)" ? "" : labNom(d.labId))}</td>
+      <td>${esc(d.notes || "")}</td>
+      <td class="num">${state.operations.filter((op) => op.delegueId === d.id).length}</td>
+      <td>${can("supprimer") ? `<button class="danger small" data-action="supprimer" data-entite="delegues" data-id="${d.id}">✕</button>` : ""}</td>
+    </tr>`)
+    .join("");
+  return `
+    <h1>Annuaire des délégués</h1>
+    <section class="bloc">
+      <h2>Nouveau délégué</h2>
+      ${contactsDisponibles() ? `<p><button type="button" data-action="importer-contact">Prendre depuis mes contacts</button></p>` : `<p class="muted">Import depuis les contacts disponible sur Android (Chrome). Sinon, saisie manuelle.</p>`}
+      <form data-form="delegue" class="grille">
+        <label>Nom <input name="nom" required></label>
+        <label>Téléphone <input name="telephone" inputmode="tel"></label>
+        <label>Laboratoire <select name="labId"><option value="">—</option>${optionsLabs()}</select></label>
+        <label class="large">Notes <input name="notes"></label>
+        <button type="submit">Ajouter à l'annuaire</button>
+      </form>
+    </section>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Nom</th><th>Téléphone</th><th>Laboratoire</th><th>Notes</th><th class="num">Opérations</th><th></th></tr></thead>
+      <tbody>${lignes || `<tr><td colspan="6" class="muted">Aucun délégué enregistré.</td></tr>`}</tbody>
+    </table></div>`;
+}
+
+async function importerContact() {
+  try {
+    const [c] = await navigator.contacts.select(["name", "tel"], { multiple: false });
+    if (!c) return;
+    const f = document.querySelector('form[data-form="delegue"]');
+    if (f) {
+      f.elements.nom.value = c.name?.[0] || "";
+      f.elements.telephone.value = c.tel?.[0] || "";
+    }
+  } catch {
+    alerte("Import depuis les contacts annulé ou non disponible.");
+  }
+}
+
+// ---------- Accueil ----------
+function vueAccueil() {
+  const ops = state.operations;
+  const orange = ops.filter((op) => alertesOperation(op).orange);
+  const rouge = ops.filter((op) => alertesOperation(op).rouge);
+  const attendu = orange.reduce((s, op) => s + Number(op.montantRemise || 0), 0);
+  const recentes = [...ops].sort((a, b) => (a.cree < b.cree ? 1 : -1)).slice(0, 5);
+  return `
+    <h1>Accueil</h1>
+    <div class="cartes">
+      <div class="carte"><span>Opérations</span><strong>${ops.length}</strong></div>
+      <div class="carte"><span>Remises attendues (orange)</span><strong>${orange.length} · ${fmt(attendu)}</strong></div>
+      <div class="carte ${rouge.length ? "alerte" : ""}"><span>Factures non envoyées (rouge)</span><strong>${rouge.length}</strong></div>
+      <div class="carte"><span>Délégués</span><strong>${state.delegues.length}</strong></div>
+    </div>
+    <div class="boutons" style="margin-bottom:16px">
+      <a class="bouton" href="#operations">Ajouter une opération</a>
+      <a class="bouton" href="#instance">Voir l'instance</a>
+      <a class="bouton" href="#historique">Historique et analyse</a>
+    </div>
+    <section class="bloc">
+      <h2>Dernières opérations</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Date</th><th>Type</th><th>Laboratoire</th><th>Délégué</th><th class="num">Remise</th><th>Reçue</th></tr></thead>
+        <tbody>${recentes
+          .map((op) => `<tr><td>${op.date}</td><td>${nomOperation(op)}</td><td>${esc(labNom(op.labId))}</td><td>${esc(nomDelegue(op))}</td><td class="num">${fmt(op.montantRemise)}</td><td>${op.recue ? "Oui" : "Non"}</td></tr>`)
+          .join("") || `<tr><td colspan="6" class="muted">Aucune opération pour l'instant.</td></tr>`}</tbody>
+      </table></div>
+    </section>`;
+}
+
 // ---------- Barre supérieure et rendu ----------
 function renderBarre() {
   const u = utilisateurActif();
@@ -410,6 +698,11 @@ function renderBarre() {
 }
 
 const VUES = {
+  accueil: vueAccueil,
+  operations: vueOperations,
+  historique: vueHistorique,
+  instance: vueInstance,
+  delegues: vueDelegues,
   tableau: vueTableau,
   labs: vueLabs,
   achats: vueAchats,
@@ -419,8 +712,8 @@ const VUES = {
 };
 
 function render() {
-  const route = location.hash.replace("#", "") || "tableau";
-  const vue = VUES[route] || vueTableau;
+  const route = location.hash.replace("#", "") || "accueil";
+  const vue = VUES[route] || vueAccueil;
   app.innerHTML = vue();
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("actif", a.dataset.route === route));
   renderBarre();
@@ -476,6 +769,59 @@ const forms = {
     enregistrer("recus", { date: d.date, labId: d.labId, type: d.type, montant, reference: d.reference?.trim() || "" });
     render();
   },
+  "filtre-hist"(d) {
+    filtreHist = { labId: d.labId || "", delegueId: d.delegueId || "", from: d.from || "", to: d.to || "" };
+    render();
+  },
+  async operation(d, form) {
+    if (!d.labId) return alerte("Choisissez un laboratoire.");
+    const fichier = form.querySelector('input[data-role="facture"]')?.files?.[0];
+    let facture = null;
+    if (fichier) {
+      if (fichier.size > LIMITE_FACTURE) return alerte("Facture trop volumineuse (1 Mo maximum).");
+      facture = { nom: fichier.name, data: await lireFichier(fichier) };
+    }
+    const conv = d.type === "convention";
+    const montant = parseNum(d.montantCommande);
+    enregistrer("operations", {
+      type: conv ? "convention" : "offre",
+      labId: d.labId,
+      date: d.date,
+      periodicite: conv ? Number(d.periodicite) || 12 : null,
+      montantCommande: montant,
+      objectif: conv ? montant : 0,
+      typeRemise: d.typeRemise,
+      detailsRemise: d.detailsRemise || "",
+      montantRemise: parseNum(d.montantRemise),
+      situation: d.situation,
+      factureEnvoyee: d.factureEnvoyee === "on",
+      facture,
+      delegueId: d.delegueId || "",
+      delegueLibre: d.delegueLibre?.trim() || "",
+      datePrevue: d.datePrevue || "",
+      recue: d.recue === "on",
+      montantRecu: parseNum(d.montantRecu),
+      notes: d.notes || "",
+    });
+    alerte("Opération enregistrée.");
+    render();
+  },
+  delegue(d) {
+    if (!d.nom?.trim()) return alerte("Le nom est obligatoire.");
+    enregistrer("delegues", {
+      nom: d.nom.trim(),
+      telephone: d.telephone?.trim() || "",
+      labId: d.labId || "",
+      notes: d.notes || "",
+    });
+    render();
+  },
+  recue(d, form) {
+    const op = state.operations.find((o) => o.id === form.dataset.id);
+    if (!op) return;
+    modifier("operations", op.id, { recue: true, montantRecu: parseNum(d.montantRecu) });
+    render();
+  },
   user(d) {
     if (!d.nom?.trim()) return alerte("Le nom est obligatoire.");
     state.utilisateurs.push({ id: uid(), nom: d.nom.trim(), role: d.role });
@@ -506,7 +852,8 @@ document.addEventListener("submit", (e) => {
   const f = e.target;
   const nom = f.dataset.form;
   if (!forms[nom]) return;
-  if (nom !== "filtre" && !can("saisie") && (nom === "achat" || nom === "recu")) return alerte("Votre rôle ne permet pas la saisie.");
+  const saisie = ["achat", "recu", "operation", "delegue", "recue"];
+  if (saisie.includes(nom) && !can("saisie")) return alerte("Votre rôle ne permet pas la saisie.");
   if ((nom === "lab" || nom === "version" || nom === "user") && !can("labs") && nom !== "user") return alerte("Réservé au titulaire.");
   if (nom === "user" && !can("users")) return alerte("Réservé au titulaire.");
   forms[nom](Object.fromEntries(new FormData(f)), f);
@@ -540,6 +887,12 @@ document.addEventListener("click", (e) => {
     alerte(`${ajoutes} laboratoire(s) ajouté(s).`);
     render();
   }
+  if (action === "importer-contact") importerContact();
+  if (action === "facture-envoyee") {
+    if (!can("saisie")) return alerte("Votre rôle ne permet pas la modification.");
+    modifier("operations", b.dataset.id, { factureEnvoyee: true });
+    render();
+  }
   if (action === "synchroniser") {
     // Prototype : pas de serveur. On marque simplement la file comme envoyée.
     state.file = [];
@@ -552,6 +905,10 @@ document.addEventListener("click", (e) => {
 
 document.addEventListener("change", (e) => {
   const t = e.target;
+  if (t.dataset.role === "type-op") {
+    typeOperation = t.value;
+    render();
+  }
   if (t.dataset.role === "labo-achat") {
     // Le choix du laboratoire restreint la liste des médicaments proposés.
     const liste = document.getElementById("produits");

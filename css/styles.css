@@ -88,6 +88,17 @@ button.small { padding: 4px 8px; font-size: 12px; }
 .cartes-labs .carte-lab { margin: 0; }
 .carte-lab .grille { margin-top: 10px; }
 details form { margin-top: 10px; }
+td.neg, .neg { color: #b91c1c; font-weight: 600; }
+.bouton {
+  display: inline-block; background: var(--primaire); color: #fff; text-decoration: none;
+  padding: 9px 14px; border-radius: 6px; font-size: 14px;
+}
+.bouton:hover { filter: brightness(1.08); }
+form.inline { display: flex; gap: 6px; align-items: center; margin: 0; }
+form.inline input { width: 130px; padding: 5px 8px; }
+.case { flex-direction: row; align-items: center; }
+.case input { width: auto; }
+textarea { font: inherit; padding: 8px 10px; border: 1px solid #c9d4d1; border-radius: 6px; width: 100%; }
 @media (max-width: 640px) {
   .grille .large { grid-column: auto; }
   th, td { padding: 7px 6px; font-size: 13px; }

@@ -32,7 +32,7 @@ function addDays(iso, n) {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-function addMonths(iso, n) {
+export function addMonths(iso, n) {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10);
 }
@@ -168,4 +168,58 @@ export function calculerTableauDeBord(labs, purchases, receipts, from, to) {
       ecart: somme("ecart"),
     },
   };
+}
+
+// ---------- Opérations : offres et conventions (chapitres Instance et Historique) ----------
+
+export const PERIODICITES_CONVENTION = {
+  1: "Mensuel",
+  2: "Tous les 2 mois",
+  3: "Trimestriel",
+  4: "Tous les 4 mois",
+  5: "Tous les 5 mois",
+  6: "Semestriel",
+  7: "7 mois",
+  8: "8 mois",
+  9: "9 mois",
+  10: "10 mois",
+  11: "11 mois",
+  12: "Annuel",
+};
+
+export const TYPES_REMISE = {
+  remise_facture: "Remise sur facture",
+  bonus: "Bonus (produits gratuits)",
+  ristourne: "Ristourne",
+  autre: "Autre",
+};
+
+// Orange : remise attendue, pas encore reçue.
+// Rouge : la pharmacie n'a pas envoyé la facture.
+export function alertesOperation(op) {
+  return {
+    orange: !op.recue,
+    rouge: !op.factureEnvoyee,
+  };
+}
+
+// Pour une convention : achats HT du laboratoire sur la période (date de début + périodicité),
+// comparés à l'objectif de commande.
+export function realisationConvention(op, purchases) {
+  const mois = Number(op.periodicite) || 12;
+  const debut = op.date;
+  const fin = addDays(addMonths(debut, mois), -1);
+  const realise = round2(
+    purchases
+      .filter((p) => p.labId === op.labId && p.date >= debut && p.date <= fin)
+      .reduce((s, p) => s + round2(Number(p.quantite) * Number(p.prixHT)), 0)
+  );
+  const objectif = Number(op.objectif) || 0;
+  const pourcentage = objectif > 0 ? round2((realise / objectif) * 100) : 0;
+  return { debut, fin, realise, objectif, pourcentage };
+}
+
+// Écart entre la remise attendue et ce qui a été reçu (positif = il manque de l'argent).
+export function ecartOperation(op) {
+  return round2(Number(op.montantRemise || 0) - Number(op.montantRecu || 0));
 }
