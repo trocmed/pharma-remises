@@ -54,9 +54,23 @@ async function chargerNomenclature() {
       libelle: libelleProduit({ marque, dci, dosage, forme, conditionnement }),
     }));
     NOM.chargee = true;
+    assurerLaboratoires();
   } catch {
     NOM.chargee = false; // hors ligne et pas encore en cache : la saisie libre reste possible
   }
+  render();
+}
+
+// Les laboratoires de la nomenclature sont en place dès la première ouverture
+// (une seule fois par navigateur ; ceux qui sont déjà présents ne sont pas dupliqués).
+function assurerLaboratoires() {
+  if (state.labsNomenclatureOk) return;
+  for (const nom of NOM.laboratoires) {
+    if (state.labs.some((l) => memeNom(l.nom, nom))) continue;
+    enregistrer("labs", { nom, notes: "Nomenclature août 2026 — à paramétrer", delaiPaiement: "", grille: [] });
+  }
+  state.labsNomenclatureOk = true;
+  sauver();
   render();
 }
 
@@ -280,7 +294,7 @@ function vueLabs() {
     </section>
     <section class="bloc">
       <h2>Importer depuis la nomenclature nationale</h2>
-      <p class="muted">${NOM.laboratoires.length} laboratoires figurent dans la nomenclature d'août 2026. Les laboratoires déjà présents ne sont pas dupliqués. Ils sont créés sans conditions : à paramétrer ensuite.</p>
+      <p class="muted">${NOM.laboratoires.length} laboratoires de la nomenclature d'août 2026 sont en place automatiquement. Ce bouton ajoute seulement ceux qui manqueraient. Ils sont créés sans conditions : à paramétrer ensuite.</p>
       <button data-action="import-nomenclature-labs" ${NOM.chargee ? "" : "disabled"}>Importer les ${NOM.laboratoires.length} laboratoires</button>
     </section>
     <section class="bloc">
