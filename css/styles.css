@@ -152,10 +152,11 @@ p.muted { margin-top: 8px; }
 
 @media (max-width: 760px) {
   body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; }
-  .side { flex-direction: row; overflow-x: auto; padding: 10px 8px; gap: 8px; }
+  .side { flex-direction: column; overflow: visible; padding: 8px 6px; gap: 0; }
   .brand { display: none; }
-  .menu { display: flex; width: auto; }
-  .menu a { min-width: 68px; }
+  .menu { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; width: 100%; }
+  .menu a { min-width: 0; padding: 8px 1px 6px; gap: 3px; font-size: 10.5px; border-radius: 10px; }
+  .menu .ic { width: 20px; height: 20px; }
   .bandeau { padding: 12px 14px; }
   main { padding: 16px 14px 40px; }
   .grille .large { grid-column: auto; }
