@@ -153,6 +153,8 @@ td.neg, .neg { color: var(--bad); font-weight: 600; }
 details form { margin-top: 12px; }
 p.muted { margin-top: 8px; }
 
+[hidden] { display: none !important; }
+
 /* blocs repliables : fermés par défaut, pour voir le contenu sans défiler */
 details.repli > summary {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;

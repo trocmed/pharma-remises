@@ -10,7 +10,7 @@ import {
   ecartOperation,
   PERIODICITES_CONVENTION,
   TYPES_REMISE,
-} from "./calc.js";
+} from "./calc.js?v=14";
 
 // ---------- Constantes et permissions (cahier, section 3) ----------
 const KEY = "pharma-remises-v1";
@@ -161,9 +161,12 @@ function resume(entite, r) {
 // ---------- Vues ----------
 function vueTableau() {
   const f = filtre();
-  const t = calculerTableauDeBord(state.labs, state.achats, state.recus, f.from, f.to);
-  const lignes = t.lignes.length
-    ? t.lignes
+  const t = calculerTableauDeBord(state.labs, state.achats, state.recus, f.from, f.to, state.operations);
+  // Seuls les laboratoires avec une activité sur la période sont listés (sinon la liste compte des centaines de lignes vides).
+  const actifs = t.lignes.filter((l) => l.achatsHT || l.totalDu || l.recu || l.operations.nombre);
+  const masques = t.lignes.length - actifs.length;
+  const lignes = actifs.length
+    ? actifs
         .map(
           (l) => `
         <tr>
@@ -172,12 +175,13 @@ function vueTableau() {
           <td class="num">${fmt(l.remise)}</td>
           <td class="num" title="${l.bonusUnites} unité(s) offerte(s)">${fmt(l.bonus)}</td>
           <td class="num">${fmt(l.ristourne)}</td>
+          <td class="num" title="Remises des offres et conventions de la période">${fmt(l.operations.attendu)}</td>
           <td class="num">${fmt(l.totalDu)}</td>
           <td class="num">${fmt(l.recu)}</td>
           <td class="num">${fmt(l.ecart)}</td>
           <td><span class="badge ${classeStatut(l.statut)}">${l.statut}</span></td>
         </tr>
-        <tr class="detail"><td colspan="9">
+        <tr class="detail"><td colspan="10">
           <details><summary>Détail des périodes de ristourne (${esc(l.nom)})</summary>
           ${
             l.periodes.length
@@ -193,7 +197,7 @@ function vueTableau() {
         </td></tr>`
         )
         .join("")
-    : `<tr><td colspan="9" class="muted">Aucun laboratoire. Commencez par en créer un dans « Laboratoires ».</td></tr>`;
+    : `<tr><td colspan="10" class="muted">Aucune activité sur cette période. Un laboratoire apparaît ici dès qu'il a des achats, des remises reçues ou des opérations.</td></tr>`;
 
   const aReclamer = t.lignes.filter((l) => l.statut === STATUTS.a_reclamer).length;
 
@@ -216,12 +220,13 @@ function vueTableau() {
     <div class="table-wrap"><table>
       <thead><tr>
         <th>Laboratoire</th><th class="num">Achats HT</th><th class="num">Remise facture</th><th class="num">Bonus (produits)</th>
-        <th class="num">Ristourne</th><th class="num">Total dû</th><th class="num">Reçu</th><th class="num">Écart</th><th>Statut</th>
+        <th class="num">Ristourne</th><th class="num">Opérations</th><th class="num">Total dû</th><th class="num">Reçu</th><th class="num">Écart</th><th>Statut</th>
       </tr></thead>
       <tbody>${lignes}</tbody>
-      ${t.lignes.length ? `<tfoot><tr><th>Total</th><th class="num">${fmt(t.totaux.achatsHT)}</th><th class="num">${fmt(t.totaux.remise)}</th><th class="num">${fmt(t.totaux.bonus)}</th><th class="num">${fmt(t.totaux.ristourne)}</th><th class="num">${fmt(t.totaux.totalDu)}</th><th class="num">${fmt(t.totaux.recu)}</th><th class="num">${fmt(t.totaux.ecart)}</th><th></th></tr></tfoot>` : ""}
+      ${actifs.length ? `<tfoot><tr><th>Total</th><th class="num">${fmt(t.totaux.achatsHT)}</th><th class="num">${fmt(t.totaux.remise)}</th><th class="num">${fmt(t.totaux.bonus)}</th><th class="num">${fmt(t.totaux.ristourne)}</th><th class="num">${fmt(t.totaux.operations)}</th><th class="num">${fmt(t.totaux.totalDu)}</th><th class="num">${fmt(t.totaux.recu)}</th><th class="num">${fmt(t.totaux.ecart)}</th><th></th></tr></tfoot>` : ""}
     </table></div>
-    <p class="muted">Écart = total dû − montant reçu. Écart positif : « À réclamer ». Écart négatif : « Trop perçu ».</p>`;
+    ${masques ? `<p class="muted">${masques} laboratoire(s) sans activité sur la période ne sont pas affichés.</p>` : ""}
+    <p class="muted">Total dû = achats (remise, bonus, ristourne) + remises des opérations (colonne « Opérations »). Reçu = remises reçues + montants reçus sur les opérations. Écart = total dû − reçu. Écart positif : « À réclamer ». Écart négatif : « Trop perçu ».</p>`;
 }
 
 function classeStatut(s) {
@@ -283,7 +288,7 @@ function vueLabs() {
     .join("");
 
   return `
-    <h1>Laboratoires</h1>
+    <h1>Paramètres : laboratoires</h1>
     <details class="bloc repli">
       <summary>Nouveau laboratoire</summary>
       <form data-form="lab" class="grille">
@@ -305,7 +310,10 @@ function vueLabs() {
       <p class="muted">Les laboratoires importés sont créés sans conditions : à paramétrer ensuite.</p>
       <input type="file" accept=".csv,.txt" data-action="import-labs">
     </details>
-    <div class="cartes-labs">${cartes || `<p class="muted">Aucun laboratoire.</p>`}</div>`;
+    <details class="bloc repli">
+      <summary>Liste et conditions des laboratoires (${state.labs.length})</summary>
+      <div class="cartes-labs">${cartes || `<p class="muted">Aucun laboratoire.</p>`}</div>
+    </details>`;
 }
 
 function vueAchats() {
@@ -425,12 +433,15 @@ function refus() {
 
 // ---------- Opérations : offres et conventions ----------
 let typeOperation = "offre"; // type choisi dans le formulaire « Ajouter une opération »
+let opEnEdition = null; // identifiant de l'opération en cours de modification, sinon null
 let filtreHist = { labId: "", delegueId: "", from: "", to: "" };
 const LIMITE_FACTURE = 1_000_000; // octets : le stockage du navigateur est limité
 
 const nomDelegue = (op) =>
   op.delegueId ? state.delegues.find((d) => d.id === op.delegueId)?.nom ?? "" : op.delegueLibre || "—";
 const nomOperation = (op) => (op.type === "convention" ? "Convention" : "Offre");
+const libelleTypeRemise = (op) =>
+  op.typeRemise === "autre" && op.typeRemiseAutre ? op.typeRemiseAutre : TYPES_REMISE[op.typeRemise] || "";
 const libelleSituation = (s) => (s === "honoree" ? "Honorée" : "Non honorée");
 
 function optionsDelegues(sel = "") {
@@ -461,10 +472,14 @@ function vueOperations() {
   if (!can("saisie")) return `<h1>Ajouter une opération</h1><p class="muted">Votre rôle ne permet pas la saisie.</p>`;
   const conv = typeOperation === "convention";
   if (!state.labs.length) {
-    return `<h1>Ajouter une opération</h1><p class="muted">Créez d'abord au moins un laboratoire dans « Laboratoires ».</p>`;
+    return `<h1>Ajouter une opération</h1><p class="muted">Créez d'abord au moins un laboratoire dans « Paramètres ».</p>`;
   }
+  // En modification, le formulaire reprend les valeurs enregistrées.
+  const op = opEnEdition ? state.operations.find((o) => o.id === opEnEdition) : null;
+  const v = (k, d = "") => (op?.[k] ?? d);
+  const typeRemise = v("typeRemise", "remise_facture");
   return `
-    <h1>Ajouter une opération</h1>
+    <h1>${op ? "Modifier l'opération" : "Ajouter une opération"}</h1>
     <section class="bloc">
       <label>Type d'opération
         <select data-role="type-op">
@@ -472,34 +487,39 @@ function vueOperations() {
           <option value="convention" ${conv ? "selected" : ""}>Convention</option>
         </select>
       </label>
-      <form data-form="operation" class="grille" style="margin-top:12px">
+      <form data-form="operation" ${op ? `data-id="${op.id}"` : ""} class="grille" style="margin-top:12px">
         <input type="hidden" name="type" value="${conv ? "convention" : "offre"}">
-        <label>Laboratoire <select name="labId" required>${optionsLabs()}</select></label>
-        <label>${conv ? "Date de début de la convention" : "Date de l'offre"} <input type="date" name="date" required value="${today()}"></label>
+        <label>Laboratoire <select name="labId" required>${optionsLabs(v("labId"))}</select></label>
+        <label>${conv ? "Date de début de la convention" : "Date de l'offre"} <input type="date" name="date" required value="${v("date", today())}"></label>
         ${
           conv
             ? `<label>Période de calcul <select name="periodicite">${Object.entries(PERIODICITES_CONVENTION)
-                .map(([n, l]) => `<option value="${n}" ${n === "12" ? "selected" : ""}>${l}</option>`)
+                .map(([n, l]) => `<option value="${n}" ${Number(v("periodicite", 12)) === Number(n) ? "selected" : ""}>${l}</option>`)
                 .join("")}</select></label>`
             : ""
         }
-        <label>${conv ? "Objectif de commande (DA)" : "Montant de la commande (DA)"} <input name="montantCommande" inputmode="decimal"></label>
-        <label>Type de remise <select name="typeRemise">${Object.entries(TYPES_REMISE)
-          .map(([k, l]) => `<option value="${k}">${l}</option>`)
+        <label>${conv ? "Objectif de commande (DA)" : "Montant de la commande (DA)"} <input name="montantCommande" inputmode="decimal" value="${v("montantCommande")}"></label>
+        <label>Type de remise <select name="typeRemise" data-role="type-remise">${Object.entries(TYPES_REMISE)
+          .map(([k, l]) => `<option value="${k}" ${typeRemise === k ? "selected" : ""}>${l}</option>`)
           .join("")}</select></label>
-        <label>Montant de la remise (DA) <input name="montantRemise" inputmode="decimal"></label>
-        <label class="large">Détails de la remise <input name="detailsRemise"></label>
+        <label id="autre-type" ${typeRemise === "autre" ? "" : "hidden"}>Préciser le type de remise <input name="typeRemiseAutre" value="${esc(v("typeRemiseAutre"))}"></label>
+        <label>Montant de la remise (DA) <input name="montantRemise" inputmode="decimal" value="${v("montantRemise")}"></label>
+        <label class="large">Détails de la remise <input name="detailsRemise" value="${esc(v("detailsRemise"))}"></label>
         <label>Situation de la commande <select name="situation">
-          <option value="honoree">Honorée</option><option value="non_honoree">Non honorée</option></select></label>
-        <label class="case"><span><input type="checkbox" name="factureEnvoyee"> Facture envoyée</span></label>
-        <label>Facture (PDF ou image, 1 Mo max) <input type="file" accept=".pdf,.jpg,.jpeg,.png" data-role="facture"></label>
-        <label>Délégué <select name="delegueId"><option value="">— Saisir le nom ci-contre —</option>${optionsDelegues()}</select></label>
-        <label>Nom du délégué (si absent de l'annuaire) <input name="delegueLibre"></label>
-        <label>Date prévue de la remise <input type="date" name="datePrevue"></label>
-        <label class="case"><span><input type="checkbox" name="recue"> Remise reçue</span></label>
-        <label>Montant reçu (DA) <input name="montantRecu" inputmode="decimal"></label>
-        <label class="large">Notes <textarea name="notes" rows="2"></textarea></label>
-        <button type="submit">Enregistrer l'opération</button>
+          <option value="honoree" ${v("situation", "honoree") === "honoree" ? "selected" : ""}>Honorée</option>
+          <option value="non_honoree" ${v("situation") === "non_honoree" ? "selected" : ""}>Non honorée</option></select></label>
+        <label class="case"><span><input type="checkbox" name="factureEnvoyee" ${op?.factureEnvoyee ? "checked" : ""}> Facture envoyée</span></label>
+        <label>Facture (PDF ou image, 1 Mo max)${op?.facture ? ` <span class="muted">actuelle : ${esc(op.facture.nom)} (ne rien choisir pour la garder)</span>` : ""} <input type="file" accept=".pdf,.jpg,.jpeg,.png" data-role="facture"></label>
+        <label>Délégué <select name="delegueId"><option value="">— Saisir le nom ci-contre —</option>${optionsDelegues(v("delegueId"))}</select></label>
+        <label>Nom du délégué (si absent de l'annuaire) <input name="delegueLibre" value="${esc(v("delegueLibre"))}"></label>
+        <label>Date prévue de la remise <input type="date" name="datePrevue" value="${v("datePrevue")}"></label>
+        <label class="case"><span><input type="checkbox" name="recue" ${op?.recue ? "checked" : ""}> Remise reçue</span></label>
+        <label>Montant reçu (DA) <input name="montantRecu" inputmode="decimal" value="${v("montantRecu")}"></label>
+        <label class="large">Notes <textarea name="notes" rows="2">${esc(v("notes"))}</textarea></label>
+        <div class="boutons large">
+          <button type="submit">${op ? "Enregistrer les modifications" : "Enregistrer l'opération"}</button>
+          ${op ? `<button type="button" class="small" data-action="annuler-edition">Annuler</button>` : ""}
+        </div>
       </form>
     </section>
     <p class="muted">Pour une convention, l'avancement est calculé à partir des achats du laboratoire sur la période choisie (voir « Historique et analyse »).</p>`;
@@ -534,7 +554,7 @@ function vueHistorique() {
           : "—";
       return `<tr>
         <td>${op.date}</td>
-        <td>${nomOperation(op)}${op.type === "convention" ? ` · ${PERIODICITES_CONVENTION[op.periodicite] || ""}` : ""}</td>
+        <td>${nomOperation(op)}${op.type === "convention" ? ` · ${PERIODICITES_CONVENTION[op.periodicite] || ""}` : ""}<br><span class="muted">${esc(libelleTypeRemise(op))}</span></td>
         <td>${esc(labNom(op.labId))}</td>
         <td>${esc(nomDelegue(op))}</td>
         <td class="num">${fmt(av)}</td>
@@ -544,6 +564,7 @@ function vueHistorique() {
         <td>${op.factureEnvoyee ? `<span class="badge vert">Envoyée</span>` : `<span class="badge rouge">Non envoyée</span>`}${op.facture ? ` <a href="${op.facture.data}" download="${esc(op.facture.nom)}">📎</a>` : ""}</td>
         <td>${op.recue ? `<span class="badge vert">Reçue</span>` : `<span class="badge orange">Attendue</span>`}</td>
         <td>${avancement}</td>
+        <td>${can("saisie") ? `<button class="small" data-action="modifier-op" data-id="${op.id}">Modifier</button>` : ""}</td>
       </tr>`;
     })
     .join("");
@@ -572,8 +593,8 @@ function vueHistorique() {
     </div>
     <div class="table-wrap"><table>
       <thead><tr><th>Date</th><th>Type</th><th>Laboratoire</th><th>Délégué</th><th class="num">Remise attendue</th><th class="num">Reçu</th><th class="num">Écart</th>
-      <th>Situation</th><th>Facture</th><th>Remise</th><th>Avancement</th></tr></thead>
-      <tbody>${lignes || `<tr><td colspan="11" class="muted">Aucune opération pour ces filtres.</td></tr>`}</tbody>
+      <th>Situation</th><th>Facture</th><th>Remise</th><th>Avancement</th><th></th></tr></thead>
+      <tbody>${lignes || `<tr><td colspan="12" class="muted">Aucune opération pour ces filtres.</td></tr>`}</tbody>
     </table></div>
     <p class="muted">Pour le bilan calculé à partir des achats et des conditions, voir « Bilan des remises ».</p>`;
 }
@@ -786,6 +807,7 @@ const VUES = {
   instance: vueInstance,
   delegues: vueDelegues,
   tableau: vueTableau,
+  parametres: vueLabs,
   labs: vueLabs,
   achats: vueAchats,
   recus: vueRecus,
@@ -857,15 +879,16 @@ const forms = {
   },
   async operation(d, form) {
     if (!d.labId) return alerte("Choisissez un laboratoire.");
+    if (d.typeRemise === "autre" && !d.typeRemiseAutre?.trim()) return alerte("Précisez le type de remise.");
     const fichier = form.querySelector('input[data-role="facture"]')?.files?.[0];
-    let facture = null;
+    let facture;
     if (fichier) {
       if (fichier.size > LIMITE_FACTURE) return alerte("Facture trop volumineuse (1 Mo maximum).");
       facture = { nom: fichier.name, data: await lireFichier(fichier) };
     }
     const conv = d.type === "convention";
     const montant = parseNum(d.montantCommande);
-    enregistrer("operations", {
+    const donnees = {
       type: conv ? "convention" : "offre",
       labId: d.labId,
       date: d.date,
@@ -873,18 +896,29 @@ const forms = {
       montantCommande: montant,
       objectif: conv ? montant : 0,
       typeRemise: d.typeRemise,
+      typeRemiseAutre: d.typeRemise === "autre" ? d.typeRemiseAutre.trim() : "",
       detailsRemise: d.detailsRemise || "",
       montantRemise: parseNum(d.montantRemise),
       situation: d.situation,
       factureEnvoyee: d.factureEnvoyee === "on",
-      facture,
       delegueId: d.delegueId || "",
       delegueLibre: d.delegueLibre?.trim() || "",
       datePrevue: d.datePrevue || "",
       recue: d.recue === "on",
       montantRecu: parseNum(d.montantRecu),
       notes: d.notes || "",
-    });
+    };
+    if (form.dataset.id) {
+      // Modification : la facture déjà enregistrée est gardée si aucun nouveau fichier n'est choisi.
+      if (facture) donnees.facture = facture;
+      modifier("operations", form.dataset.id, donnees);
+      opEnEdition = null;
+      typeOperation = "offre";
+      alerte("Opération modifiée.");
+      location.hash = "#historique";
+      return;
+    }
+    enregistrer("operations", { ...donnees, facture: facture ?? null });
     alerte("Opération enregistrée.");
     render();
   },
@@ -987,6 +1021,19 @@ document.addEventListener("click", (e) => {
     renderBarre();
   }
   if (action === "export") exporter(b.dataset.type);
+  if (action === "modifier-op") {
+    const op = state.operations.find((o) => o.id === b.dataset.id);
+    if (op) {
+      opEnEdition = op.id;
+      typeOperation = op.type;
+      location.hash = "#operations";
+      render();
+    }
+  }
+  if (action === "annuler-edition") {
+    opEnEdition = null;
+    location.hash = "#historique";
+  }
   if (action === "sauvegarder") telecharger(`sauvegarde-remises-${today()}.json`, JSON.stringify(state, null, 2), "application/json");
 });
 
@@ -995,6 +1042,11 @@ document.addEventListener("change", (e) => {
   if (t.dataset.role === "type-op") {
     typeOperation = t.value;
     render();
+  }
+  if (t.dataset.role === "type-remise") {
+    // « Autre » : affiche le champ pour écrire le type de remise.
+    const champ = document.getElementById("autre-type");
+    if (champ) champ.hidden = t.value !== "autre";
   }
   if (t.dataset.role === "labo-achat") {
     // Le choix du laboratoire restreint la liste des médicaments proposés.
@@ -1057,10 +1109,10 @@ function exporter(type) {
   const f = filtre();
   let lignes;
   if (type === "situation") {
-    const t = calculerTableauDeBord(state.labs, state.achats, state.recus, f.from, f.to);
+    const t = calculerTableauDeBord(state.labs, state.achats, state.recus, f.from, f.to, state.operations);
     lignes = [
-      csvLigne(["Laboratoire", "Achats HT", "Remise facture", "Bonus", "Ristourne", "Total dû", "Reçu", "Écart", "Statut"]),
-      ...t.lignes.map((l) => csvLigne([l.nom, l.achatsHT, l.remise, l.bonus, l.ristourne, l.totalDu, l.recu, l.ecart, l.statut])),
+      csvLigne(["Laboratoire", "Achats HT", "Remise facture", "Bonus", "Ristourne", "Opérations", "Total dû", "Reçu", "Écart", "Statut"]),
+      ...t.lignes.map((l) => csvLigne([l.nom, l.achatsHT, l.remise, l.bonus, l.ristourne, l.operations.attendu, l.totalDu, l.recu, l.ecart, l.statut])),
     ];
     telecharger(`situation-${f.from}-${f.to}.csv`, "\uFEFF" + lignes.join("\r\n"), "text/csv");
   } else if (type === "achats") {

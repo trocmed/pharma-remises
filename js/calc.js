@@ -152,9 +152,24 @@ export function calculerLaboratoire(lab, purchases, receipts, from, to) {
   };
 }
 
+// Ajoute au calcul d'un laboratoire les remises des opérations (offres et conventions) de la période :
+// remise attendue dans « dû », remise reçue dans « reçu ». L'écart et le statut sont recalculés.
+export function inclureOperations(ligne, operations, from, to) {
+  const ops = operations.filter((o) => o.labId === ligne.labId && o.date >= from && o.date <= to);
+  const attendu = round2(ops.reduce((s, o) => s + Number(o.montantRemise || 0), 0));
+  const recuOps = round2(ops.reduce((s, o) => s + Number(o.montantRecu || 0), 0));
+  const totalDu = round2(ligne.totalDu + attendu);
+  const recu = round2(ligne.recu + recuOps);
+  const ecart = round2(totalDu - recu);
+  let statut = STATUTS.solde;
+  if (ecart > 0) statut = STATUTS.a_reclamer;
+  else if (ecart < 0) statut = STATUTS.trop_per;
+  return { ...ligne, operations: { attendu, recu: recuOps, nombre: ops.length }, totalDu, recu, ecart, statut };
+}
+
 // Tableau de bord : une ligne par laboratoire + totaux.
-export function calculerTableauDeBord(labs, purchases, receipts, from, to) {
-  const lignes = labs.map((lab) => calculerLaboratoire(lab, purchases, receipts, from, to));
+export function calculerTableauDeBord(labs, purchases, receipts, from, to, operations = []) {
+  const lignes = labs.map((lab) => inclureOperations(calculerLaboratoire(lab, purchases, receipts, from, to), operations, from, to));
   const somme = (k) => round2(lignes.reduce((s, l) => s + l[k], 0));
   return {
     lignes,
@@ -163,6 +178,7 @@ export function calculerTableauDeBord(labs, purchases, receipts, from, to) {
       remise: somme("remise"),
       bonus: somme("bonus"),
       ristourne: somme("ristourne"),
+      operations: round2(lignes.reduce((s, l) => s + l.operations.attendu, 0)),
       totalDu: somme("totalDu"),
       recu: somme("recu"),
       ecart: somme("ecart"),
@@ -191,6 +207,7 @@ export const TYPES_REMISE = {
   remise_facture: "Remise sur facture",
   bonus: "Bonus (produits gratuits)",
   ristourne: "Ristourne",
+  bon_achat: "Bon d'achat",
   autre: "Autre",
 };
 
