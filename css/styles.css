@@ -153,6 +153,24 @@ td.neg, .neg { color: var(--bad); font-weight: 600; }
 details form { margin-top: 12px; }
 p.muted { margin-top: 8px; }
 
+/* blocs repliables : fermés par défaut, pour voir le contenu sans défiler */
+details.repli > summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  cursor: pointer; list-style: none; font-size: 16px; font-weight: 600; color: var(--deep);
+}
+details.repli > summary::-webkit-details-marker { display: none; }
+details.repli > summary::after {
+  content: "+"; flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--tint); color: var(--navy); font-size: 18px; font-weight: 500; line-height: 1;
+}
+details.repli[open] > summary { margin-bottom: 14px; }
+details.repli[open] > summary::after { content: "−"; }
+details.repli.bloc { padding-bottom: 14px; }
+details.repli[open] > form.filtre { margin-bottom: 0; }
+@media (hover: hover) and (pointer: fine) {
+  details.repli > summary:hover::after { background: var(--navy); color: #fff; }
+}
+
 @media (max-width: 760px) {
   body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: auto; min-height: 100vh; }
   .side { flex-direction: column; overflow: visible; padding: 8px 6px; gap: 0; }

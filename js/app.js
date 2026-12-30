@@ -199,11 +199,14 @@ function vueTableau() {
 
   return `
     <h1>Tableau de bord</h1>
-    <form class="filtre" data-form="filtre">
-      <label>Du <input type="date" name="from" value="${f.from}"></label>
-      <label>Au <input type="date" name="to" value="${f.to}"></label>
-      <button type="submit">Appliquer</button>
-    </form>
+    <details class="bloc repli">
+      <summary>Période : du ${f.from} au ${f.to}</summary>
+      <form class="filtre" data-form="filtre">
+        <label>Du <input type="date" name="from" value="${f.from}"></label>
+        <label>Au <input type="date" name="to" value="${f.to}"></label>
+        <button type="submit">Appliquer</button>
+      </form>
+    </details>
     <div class="cartes">
       <div class="carte"><span>Total dû</span><strong>${fmt(t.totaux.totalDu)}</strong></div>
       <div class="carte"><span>Total reçu</span><strong>${fmt(t.totaux.recu)}</strong></div>
@@ -281,8 +284,8 @@ function vueLabs() {
 
   return `
     <h1>Laboratoires</h1>
-    <section class="bloc">
-      <h2>Nouveau laboratoire</h2>
+    <details class="bloc repli">
+      <summary>Nouveau laboratoire</summary>
       <form data-form="lab" class="grille">
         <label>Nom <input name="nom" required list="labsNomenclature" autocomplete="off"></label>
         <datalist id="labsNomenclature">${NOM.laboratoires.map((l) => `<option value="${esc(l)}">`).join("")}</datalist>
@@ -291,17 +294,17 @@ function vueLabs() {
         ${champsCondition()}
         <button type="submit">Créer le laboratoire</button>
       </form>
-    </section>
-    <section class="bloc">
-      <h2>Importer depuis la nomenclature nationale</h2>
+    </details>
+    <details class="bloc repli">
+      <summary>Importer depuis la nomenclature nationale</summary>
       <p class="muted">${NOM.laboratoires.length} laboratoires de la nomenclature d'août 2026 sont en place automatiquement. Ce bouton ajoute seulement ceux qui manqueraient. Ils sont créés sans conditions : à paramétrer ensuite.</p>
       <button data-action="import-nomenclature-labs" ${NOM.chargee ? "" : "disabled"}>Importer les ${NOM.laboratoires.length} laboratoires</button>
-    </section>
-    <section class="bloc">
-      <h2>Importer une liste (CSV, une colonne « nom »)</h2>
+    </details>
+    <details class="bloc repli">
+      <summary>Importer une liste (CSV, une colonne « nom »)</summary>
       <p class="muted">Les laboratoires importés sont créés sans conditions : à paramétrer ensuite.</p>
       <input type="file" accept=".csv,.txt" data-action="import-labs">
-    </section>
+    </details>
     <div class="cartes-labs">${cartes || `<p class="muted">Aucun laboratoire.</p>`}</div>`;
 }
 
@@ -315,7 +318,7 @@ function vueAchats() {
     )
     .join("");
   const form = can("saisie")
-    ? `<section class="bloc"><h2>Nouvel achat</h2>
+    ? `<details class="bloc repli"><summary>Nouvel achat</summary>
       <form data-form="achat" class="grille">
         <label>Date <input type="date" name="date" required value="${today()}"></label>
         <label>Laboratoire <select name="labId" required data-role="labo-achat">${optionsLabs()}</select></label>
@@ -325,15 +328,15 @@ function vueAchats() {
         <label>N° facture <input name="facture"></label>
         <button type="submit">Enregistrer</button>
       </form>
-      <p class="muted">${NOM.chargee ? `Médicaments proposés selon la nomenclature nationale (${NOM.produits.length} références) ; filtrés sur le laboratoire choisi.` : "Nomenclature indisponible : saisie libre."}</p></section>`
+      <p class="muted">${NOM.chargee ? `Médicaments proposés selon la nomenclature nationale (${NOM.produits.length} références) ; filtrés sur le laboratoire choisi.` : "Nomenclature indisponible : saisie libre."}</p></details>`
     : `<p class="muted">Consultation seule : votre rôle ne permet pas la saisie.</p>`;
   const labSel = state.labs[0]?.id ?? "";
   return `
     <h1>Achats</h1>
     ${form}
     <datalist id="produits">${optionsProduits(labSel)}</datalist>
-    <section class="bloc"><h2>Importer un catalogue de médicaments (CSV)</h2>
-      <input type="file" accept=".csv,.txt" data-action="import-produits"></section>
+    <details class="bloc repli"><summary>Importer un catalogue de médicaments (CSV)</summary>
+      <input type="file" accept=".csv,.txt" data-action="import-produits"></details>
     <div class="table-wrap"><table>
       <thead><tr><th>Date</th><th>Laboratoire</th><th>Produit</th><th class="num">Qté</th><th class="num">PU HT</th><th class="num">Montant HT</th><th>Facture</th><th></th></tr></thead>
       <tbody>${lignes || `<tr><td colspan="8" class="muted">Aucun achat.</td></tr>`}</tbody>
@@ -351,7 +354,7 @@ function vueRecus() {
     )
     .join("");
   const form = can("saisie")
-    ? `<section class="bloc"><h2>Nouvelle remise reçue</h2>
+    ? `<details class="bloc repli"><summary>Nouvelle remise reçue</summary>
       <form data-form="recu" class="grille">
         <label>Date <input type="date" name="date" required value="${today()}"></label>
         <label>Laboratoire <select name="labId" required>${optionsLabs()}</select></label>
@@ -359,7 +362,7 @@ function vueRecus() {
         <label>Montant (DA) <input name="montant" inputmode="decimal" required></label>
         <label>Référence <input name="reference"></label>
         <button type="submit">Enregistrer</button>
-      </form></section>`
+      </form></details>`
     : `<p class="muted">Consultation seule : votre rôle ne permet pas la saisie.</p>`;
   return `
     <h1>Remises reçues</h1>
@@ -401,13 +404,13 @@ function vueUtilisateurs() {
   if (!can("users")) return refus();
   return `
     <h1>Utilisateurs</h1>
-    <section class="bloc"><h2>Nouvel utilisateur</h2>
+    <details class="bloc repli"><summary>Nouvel utilisateur</summary>
       <form data-form="user" class="grille">
         <label>Nom <input name="nom" required></label>
         <label>Rôle <select name="role">${Object.entries(ROLES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
         <button type="submit">Ajouter</button>
       </form>
-      <p class="muted">Prototype : pas d'authentification. Le sélecteur « Utilisateur » en haut sert à tester les rôles.</p></section>
+      <p class="muted">Prototype : pas d'authentification. Le sélecteur « Utilisateur » en haut sert à tester les rôles.</p></details>
     <div class="table-wrap"><table>
       <thead><tr><th>Nom</th><th>Rôle</th><th></th></tr></thead>
       <tbody>${state.utilisateurs
@@ -549,6 +552,8 @@ function vueHistorique() {
     .join("")}`;
   return `
     <h1>Historique et analyse</h1>
+    <details class="bloc repli">
+      <summary>Filtres</summary>
     <form class="filtre" data-form="filtre-hist">
       <label>Laboratoire <select name="labId"><option value="">Tous</option>${state.labs
         .map((l) => `<option value="${l.id}" ${filtreHist.labId === l.id ? "selected" : ""}>${esc(l.nom)}</option>`)
@@ -558,6 +563,7 @@ function vueHistorique() {
       <label>Au <input type="date" name="to" value="${filtreHist.to}"></label>
       <button type="submit">Filtrer</button>
     </form>
+    </details>
     <div class="cartes">
       <div class="carte"><span>Remises attendues</span><strong>${fmt(attendu)}</strong></div>
       <div class="carte"><span>Montant reçu</span><strong>${fmt(recu)}</strong></div>
@@ -634,8 +640,8 @@ function vueDelegues() {
     .join("");
   return `
     <h1>Annuaire des délégués</h1>
-    <section class="bloc">
-      <h2>Nouveau délégué</h2>
+    <details class="bloc repli">
+      <summary>Nouveau délégué</summary>
       ${contactsDisponibles() ? `<p><button type="button" data-action="importer-contact">Prendre depuis mes contacts</button></p>` : `<p class="muted">Import depuis les contacts disponible sur Android (Chrome). Sinon, saisie manuelle.</p>`}
       <form data-form="delegue" class="grille">
         <label>Nom <input name="nom" required></label>
@@ -644,7 +650,7 @@ function vueDelegues() {
         <label class="large">Notes <input name="notes"></label>
         <button type="submit">Ajouter à l'annuaire</button>
       </form>
-    </section>
+    </details>
     <div class="table-wrap"><table>
       <thead><tr><th>Nom</th><th>Téléphone</th><th>Laboratoire</th><th>Notes</th><th class="num">Opérations</th><th></th></tr></thead>
       <tbody>${lignes || `<tr><td colspan="6" class="muted">Aucun délégué enregistré.</td></tr>`}</tbody>
