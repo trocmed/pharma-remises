@@ -738,7 +738,7 @@ function vueAccueil() {
     ${can("labs") && NOM.chargee ? `<p><button data-action="exemples">Remplir avec des exemples</button> <span class="muted">Données de test, supprimables.</span></p>` : ""}
     <div class="cartes">
       <div class="carte"><span>Opérations</span><strong>${ops.length}</strong></div>
-      <div class="carte"><span>Remises attendues (orange)</span><strong>${orange.length} · ${fmt(attendu)}</strong></div>
+      <div class="carte hero"><span>Remises attendues (orange)</span><strong>${orange.length} · ${fmt(attendu)}</strong></div>
       <div class="carte ${rouge.length ? "alerte" : ""}"><span>Factures non envoyées (rouge)</span><strong>${rouge.length}</strong></div>
       <div class="carte"><span>Délégués</span><strong>${state.delegues.length}</strong></div>
     </div>

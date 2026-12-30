@@ -3,31 +3,35 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0f766e">
+  <meta name="theme-color" content="#0d2747">
   <title>Remises et ristournes – Prototype V1</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-  <header class="entete">
-    <div class="marque">Remises &amp; ristournes <span>prototype V1</span></div>
-    <div id="barre-user"></div>
-    <div id="barre-sync" class="sync"></div>
+  <header class="side">
+    <div class="brand">Remises <span>&amp; ristournes</span></div>
+    <nav class="menu" aria-label="Menu principal">
+      <a href="#accueil" data-route="accueil"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Accueil</span></a>
+      <a href="#operations" data-route="operations"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Opération</span></a>
+      <a href="#historique" data-route="historique"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 9h8M8 13h8M8 17h5"/></svg><span>Historique</span></a>
+      <a href="#instance" data-route="instance"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.5 20h19zM12 10v4M12 17v.01"/></svg><span>Instance</span></a>
+      <a href="#delegues" data-route="delegues"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM4 21a8 8 0 0 1 16 0"/></svg><span>Délégués</span></a>
+      <a href="#tableau" data-route="tableau"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg><span>Bilan</span></a>
+      <a href="#labs" data-route="labs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg><span>Labos</span></a>
+      <a href="#achats" data-route="achats"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l8-4 8 4v10l-8 4-8-4zM4 7l8 4 8-4M12 11v10"/></svg><span>Achats</span></a>
+      <a href="#recus" data-route="recus"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg><span>Reçus</span></a>
+      <a href="#exports" data-route="exports"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg><span>Exports</span></a>
+      <a href="#utilisateurs" data-route="utilisateurs"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM4 21a8 8 0 0 1 16 0"/></svg><span>Comptes</span></a>
+    </nav>
   </header>
-  <nav class="menu">
-    <a href="#accueil" data-route="accueil">Accueil</a>
-    <a href="#operations" data-route="operations">Ajouter une opération</a>
-    <a href="#historique" data-route="historique">Historique et analyse</a>
-    <a href="#instance" data-route="instance">Instance</a>
-    <a href="#delegues" data-route="delegues">Annuaire délégués</a>
-    <a href="#tableau" data-route="tableau">Bilan des remises</a>
-    <a href="#labs" data-route="labs">Laboratoires</a>
-    <a href="#achats" data-route="achats">Achats</a>
-    <a href="#recus" data-route="recus">Remises reçues</a>
-    <a href="#exports" data-route="exports">Exports &amp; sauvegarde</a>
-    <a href="#utilisateurs" data-route="utilisateurs">Utilisateurs</a>
-  </nav>
-  <main id="app"></main>
-  <script type="module" src="js/app.js?v=7"></script>
+  <div class="contenu">
+    <div class="bandeau">
+      <div id="barre-user"></div>
+      <div id="barre-sync" class="sync"></div>
+    </div>
+    <main id="app"></main>
+  </div>
+  <script type="module" src="js/app.js?v=8"></script>
 </body>
 </html>
